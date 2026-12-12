@@ -1,137 +1,83 @@
-import React, {
-  useState,
-  useCallback,
-  useMemo,
-  useRef,
+import {
+  useCallback, useEffect, useRef, useState,
 } from 'react'
 import PropTypes from 'prop-types'
+import { IoPause, IoPlay } from 'react-icons/io5'
 import {
-  IoPause, IoPlay, // IoVolumeMute, IoVolumeHigh,
-} from 'react-icons/io5'
-import {
-  Box,
-  IconButton,
-  CircularProgress,
-  Slider,
+  Box, CircularProgress, IconButton, Slider,
 } from '@mui/material'
+import ProductSummary from '../ProductSummary'
 import RenderVideoButton from '../RenderVideoButton'
-import VideomatikPreview from './VideomatikPreview'
-import awaitSeek from './awaitSeek'
+import { personalize } from '../../product'
 
-const ASPECT_RATIO = 9 / 16
+export default function PreviewPlayer({ template, data }) {
+  const container = useRef(null)
+  const current = useRef(null)
+  const [ready, setReady] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [playing, setPlaying] = useState(false)
+  const [percent, setPercent] = useState(0)
 
-function AnimationSlider({
-  currentTime,
-  setCurrentTime,
-  setLoading,
-  duration,
-  playerRef,
-}) {
-  const [seekValue, setSeekValue] = useState(null)
-  const [isSeeking, setIsSeeking] = useState(false)
+  useEffect(() => {
+    let stopped = false
+    let instance
+    const timer = setTimeout(() => { if (!stopped) setFailed(true) }, 15000)
+    setFailed(false)
+    setPlaying(false)
+    setReady(false)
+    setPercent(0)
 
-  const value = useMemo(() => {
-    if (!duration) {
-      return 0
+    const load = async () => {
+      const { default: lottie } = await import('lottie-web/build/player/lottie_light')
+      if (stopped) return
+      instance = lottie.loadAnimation({
+        container: container.current,
+        renderer: 'svg',
+        autoplay: false,
+        loop: true,
+        animationData: personalize(template, data),
+      })
+      current.current = instance
+      instance.addEventListener('DOMLoaded', () => {
+        clearTimeout(timer)
+        if (!stopped) setReady(true)
+      })
+      instance.addEventListener('data_failed', () => {
+        if (!stopped) setFailed(true)
+      })
+      instance.addEventListener('enterFrame', ({ currentTime, totalTime }) => {
+        if (totalTime && !stopped) setPercent((currentTime * 100) / totalTime)
+      })
     }
-
-    if (isSeeking) {
-      return seekValue
-    }
-
-    return (currentTime / duration) * 100
-  }, [
-    duration,
-    isSeeking,
-    seekValue,
-    currentTime,
-  ])
-
-  const onChange = useCallback((event, newPercent) => {
-    setIsSeeking(true)
-    setSeekValue(newPercent)
-    setCurrentTime((newPercent / 100) * duration)
-  }, [])
-
-  const onChangeEnd = useCallback(async () => {
-    setLoading(true)
-    const seekTime = (seekValue * duration) / 100
-    playerRef.current?.seekTo(seekTime)
-    await awaitSeek(playerRef, seekTime)
-    setIsSeeking(false)
-    setLoading(false)
-  }, [seekValue])
-
-  return (
-    <>
-      <Slider
-        value={value}
-        size="small"
-        onChange={onChange}
-        onChangeCommitted={onChangeEnd}
-        sx={{
-          transition: 'none',
-        }}
-      />
-      <style jsx>
-        {`
-        :global(.MuiSlider-root .MuiSlider-track), :global(.MuiSlider-root .MuiSlider-thumb) {
-          transition: none; 
-        }
-        `}
-      </style>
-    </>
-  )
-}
-
-AnimationSlider.propTypes = {
-  currentTime: PropTypes.number,
-  setCurrentTime: PropTypes.func,
-  setLoading: PropTypes.func,
-  duration: PropTypes.number,
-  playerRef: PropTypes.object,
-}
-
-export default function PreviewPlayer({ templateId, data }) {
-  const playerRef = useRef(null)
-  const [loading, setLoading] = useState(true)
-  const [duration, setDuration] = useState(null)
-  const [isPlaying, setIsPlaying] = useState(false)
-  const [currentTime, setCurrentTime] = useState(null)
-  // eslint-disable-next-line
-  const [muted, setMuted] = useState(true)
-  // eslint-disable-next-line
-  const [interacted, setInteracted] = useState(false)
-  const [controlsWidth, setControlsWidth] = useState(0)
-  // const isInitialized = currentTime !== null
-
-  const iconButtonComponent = useMemo(() => {
-    if (loading) {
-      return <CircularProgress size={24} />
-    }
-
-    if (isPlaying) {
-      return <IoPause />
-    }
-
-    return <IoPlay />
-  }, [loading, isPlaying])
-
-  const toggleMute = useCallback(() => {
-    setMuted((currentMuted) => {
-      const player = playerRef.current
-      if (!player) {
-        return currentMuted
-      }
-
-      const nextMuted = !currentMuted
-      player.iframe.contentWindow.postMessage({
-        action: 'setMuted',
-        payload: { muted: nextMuted },
-      }, '*')
-      return nextMuted
+    load().catch(() => {
+      if (!stopped) setFailed(true)
     })
-  }, [])
+
+    return () => {
+      clearTimeout(timer)
+      stopped = true
+      current.current = null
+      instance?.destroy()
+    }
+  }, [template, data])
+
+  const toggle = useCallback(() => {
+    if (!current.current || !ready) return
+    if (playing) current.current.pause()
+    else current.current.play()
+    setPlaying(!playing)
+  }, [playing, ready])
+
+  const move = useCallback((_, value) => {
+    const item = current.current
+    if (!item || !ready) return
+    const frame = Math.min(item.totalFrames - 1, (item.totalFrames * value) / 100)
+    item.goToAndStop(frame, true)
+    setPercent(value)
+    if (playing) item.play()
+  }, [playing, ready])
+
+  if (failed) return <ProductSummary product={data} />
 
   return (
     <Box
@@ -140,83 +86,50 @@ export default function PreviewPlayer({ templateId, data }) {
       gap={2}
       width="100%"
       height="100%"
-      position="relative"
       alignItems="center"
     >
-      <VideomatikPreview
-        ref={playerRef}
-        data={data}
-        templateId={templateId}
-        composition="default"
-        playing={isPlaying}
-        setCurrentTime={setCurrentTime}
-        setLoading={setLoading}
-        setDuration={setDuration}
-        setIsPlaying={setIsPlaying}
-        aspectRatio={ASPECT_RATIO}
-        setControlsWidth={setControlsWidth}
-        onInteract={() => {
-          const player = playerRef.current
-          if (!player || player.interacted) {
-            return
-          }
-
-          player.interacted = true
-
-          const { playerState } = player
-
-          setInteracted(true)
-          toggleMute()
-
-          // The browser may auto pause the player, so we need to force to to play here
-          if (playerState === 'playing') {
-            setTimeout(() => {
-              player.play()
-            }, 500)
-          }
+      <Box
+        ref={container}
+        role="img"
+        aria-label="Prévia do produto"
+        sx={{
+          minHeight: 0,
+          flex: '1 1 auto',
+          aspectRatio: '9 / 16',
+          maxWidth: '100%',
+          '& svg': { display: 'block' },
         }}
       />
-      <Box display="flex" gap={2} width={controlsWidth}>
+      <Box display="flex" gap={2} width="min(100%, max(180px, (100vh - 120px) * 0.5625))" pr={2}>
         <IconButton
+          aria-label={playing ? 'Pausar' : 'Reproduzir'}
           color="primary"
-          onClick={() => setIsPlaying((currentIsPlaying) => !currentIsPlaying)}
+          disabled={!ready}
+          onClick={toggle}
         >
-          {iconButtonComponent}
+          {ready && playing && <IoPause />}
+          {ready && !playing && <IoPlay />}
+          {!ready && <CircularProgress size={24} />}
         </IconButton>
-        <Box display="flex" alignItems="center" width="100%" paddingRight={2}>
-          <AnimationSlider
-            playerRef={playerRef}
-            currentTime={currentTime}
-            setCurrentTime={setCurrentTime}
-            setLoading={setLoading}
-            duration={duration}
+        <Box display="flex" alignItems="center" width="100%">
+          <Slider
+            aria-label="Posição do vídeo"
+            value={percent}
+            disabled={!ready}
+            size="small"
+            onChange={move}
+            sx={{ '& .MuiSlider-track, & .MuiSlider-thumb': { transition: 'none' } }}
           />
         </Box>
       </Box>
-      <Box display="flex" justifyContent="center" width={controlsWidth} padding="0.5em">
-        <RenderVideoButton
-          productData={data}
-        />
+      <Box display="flex" justifyContent="center" p={1}>
+        <RenderVideoButton productData={data} />
       </Box>
-      {/* Only use this on templates with audio */}
-      {/* {isInitialized && (
-        <IconButton
-          onClick={toggleMute}
-          sx={{
-            position: 'absolute',
-            top: '16px',
-            left: '16px',
-            pointerEvents: !interacted ? 'none' : null,
-          }}
-        >
-          {muted ? <IoVolumeMute /> : <IoVolumeHigh />}
-        </IconButton>
-      )} */}
     </Box>
   )
 }
 
 PreviewPlayer.propTypes = {
-  templateId: PropTypes.string,
-  data: PropTypes.object,
+  template: PropTypes.object.isRequired,
+  data: PropTypes.object.isRequired,
 }

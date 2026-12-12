@@ -5,8 +5,8 @@
 import { useState, useEffect } from 'react'
 import PropTypes from 'prop-types'
 import { useRouter } from 'next/router'
-import axios from 'axios'
 import {
+  Button,
   Box,
   Alert,
   AlertTitle,
@@ -16,39 +16,56 @@ import {
 const FINISHED_RENDER_STATES = new Set(['finished', 'error'])
 const isFinishedVideoRequest = (videoRequest) => FINISHED_RENDER_STATES.has(videoRequest.state)
 
-const getVideoRequest = async (videoRequestId) => {
-  const response = await axios.get('/api/render-status', {
-    params: {
-      videoRequestId,
-    },
-  })
-
-  return response.data
-}
-
 const useVideoRequest = (videoRequestId) => {
   const [videoRequest, setVideoRequest] = useState({ state: 'queued', downloadURL: null })
+  const [attempt, retry] = useState(0)
 
   useEffect(() => {
-    if (!videoRequestId) {
-      return () => { }
-    }
+    if (!videoRequestId) return undefined
+    const controller = new AbortController()
+    let timer
+    let failures = 0
+    setVideoRequest({ state: 'queued', downloadURL: null })
 
-    const intervalId = setInterval(async () => {
-      const updatedVideoRequest = await getVideoRequest(videoRequestId)
-      setVideoRequest(updatedVideoRequest)
-
-      if (isFinishedVideoRequest(updatedVideoRequest)) {
-        clearInterval(intervalId)
+    async function update() {
+      try {
+        const params = new URLSearchParams({ videoRequestId })
+        const response = await fetch(`/api/render-status?${params}`, {
+          signal: controller.signal, redirect: 'error', cache: 'no-store',
+        })
+        if (controller.signal.aborted) return
+        if (response.status === 503) {
+          setVideoRequest({ state: 'error', message: 'Serviço temporariamente indisponível. Guarde o link e tente novamente mais tarde.', canRetry: true })
+          return
+        }
+        if (response.status === 404) {
+          setVideoRequest({ state: 'error', message: 'Vídeo não encontrado. Confira o link.' })
+          return
+        }
+        if (!response.ok) throw new Error()
+        const result = await response.json()
+        if (controller.signal.aborted) return
+        setVideoRequest(result)
+        if (isFinishedVideoRequest(result)) return
+        failures = 0
+      } catch {
+        if (controller.signal.aborted) return
+        failures += 1
+        if (failures >= 3) {
+          setVideoRequest({ state: 'error', message: 'Não foi possível consultar o vídeo.', canRetry: true })
+          return
+        }
       }
-    }, 3000)
-
-    return () => {
-      clearInterval(intervalId)
+      timer = setTimeout(update, 3000)
     }
-  }, [videoRequestId])
+    update()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [videoRequestId, attempt])
 
-  return { videoRequest }
+  return { videoRequest, reload: () => retry((value) => value + 1) }
 }
 
 function CenterBox({ children }) {
@@ -66,7 +83,7 @@ CenterBox.propTypes = {
 export default function RenderPage() {
   const router = useRouter()
   const { videoRequestId } = router.query
-  const { videoRequest } = useVideoRequest(videoRequestId)
+  const { videoRequest, reload } = useVideoRequest(videoRequestId)
   const videoIsReady = isFinishedVideoRequest(videoRequest)
   const videoIsErrored = videoRequest.state === 'error'
 
@@ -84,8 +101,9 @@ export default function RenderPage() {
     return (
       <CenterBox>
         <Alert severity="error">
-          <AlertTitle>Oops, something went wrong!</AlertTitle>
-          {videoRequest.error?.message || 'An unknown error has occurred'}
+          <AlertTitle>Não foi possível exibir o vídeo</AlertTitle>
+          {videoRequest.message || 'Ocorreu um erro no processamento do vídeo.'}
+          {videoRequest.canRetry && <Button onClick={reload}>Tentar novamente</Button>}
         </Alert>
       </CenterBox>
     )
@@ -102,6 +120,7 @@ export default function RenderPage() {
         {`
         .video {
           height: 100%;
+          max-width: 100%;
         }
         `}
       </style>

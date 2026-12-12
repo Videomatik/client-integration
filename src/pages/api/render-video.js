@@ -1,46 +1,18 @@
-// Request body Example
-//
-// {
-// "name": "produto",
-// "image": "https://storage.videomatik.com.br/videomatik/templates/oferta-varejo-nujyuua/assets/espykfb8.png",
-// "price": "1000",
-// "description": "description wfwg.rewn whfwheoiw",
-// "templateId": "oferta-varejo-nujyuua"
-// }
+import { retailService, validPost } from '../../videomatikAPI'
 
-import { getCustomJSON } from '../../template'
-import videomatikAPI from '../../videomatikAPI'
+export const config = { api: { bodyParser: { sizeLimit: '32kb' } } }
 
 export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store')
   if (req.method !== 'POST') {
-    res.status(405).json({ error: 'method_not_allowed' })
-    return
+    res.setHeader('Allow', 'POST')
+    return res.status(405).json({ error: 'method_not_allowed' })
   }
-
-  const {
-    templateId,
-    compositionId = 'default',
-    name,
-    image,
-    description,
-    price,
-  } = req.body
-
-  const customJSON = getCustomJSON({
-    name, image, description, price,
-  })
+  if (!validPost(req.headers)) return res.status(403).json({ error: 'invalid_request' })
   try {
-    const videoRequest = await videomatikAPI.createVideoRequest({
-      templateId,
-      customJSON,
-      compositionId,
-    })
-    res.status(200).json(videoRequest)
+    const created = await retailService().create(req.body)
+    return res.status(200).json(created)
   } catch (error) {
-    if (error.response) {
-      res.status(error.response.status).json(error.response.data)
-      return
-    }
-    res.status(400).json({ error: error.message })
+    return res.status(error.status || 502).json({ error: 'render_unavailable' })
   }
 }

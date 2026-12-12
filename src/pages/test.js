@@ -14,9 +14,11 @@ export default function TestPage() {
   })
   return (
     <Box padding={2}>
-      <Box display="flex" gap={1} padding={2}>
+      <Box display="flex" flexWrap="wrap" gap={1} pb={2}>
         <TextField
-          id="outlined-basic"
+          id="product-name"
+          fullWidth
+          sx={{ flex: '1 1 180px' }}
           label="Produto"
           variant="outlined"
           value={productName}
@@ -24,14 +26,18 @@ export default function TestPage() {
         />
 
         <TextField
-          id="outlined-basic"
+          id="product-price"
+          fullWidth
+          sx={{ flex: '1 1 180px' }}
           label="Preço"
           variant="outlined"
           value={productPrice}
           onChange={(event) => setProductPrice(event.target.value)}
         />
         <TextField
-          id="outlined-basic"
+          id="product-description"
+          fullWidth
+          sx={{ flex: '1 1 180px' }}
           label="Descrição"
           variant="outlined"
           value={productDescription}
@@ -41,8 +47,8 @@ export default function TestPage() {
       <div>
         <iframe
           title="test-page"
-          style={{ height: '800px', width: '800px' }}
-          src={`http://localhost:3000/?data=${productJson}`}
+          style={{ height: '800px', width: '100%', maxWidth: '800px' }}
+          src={`/?data=${encodeURIComponent(productJson)}`}
         />
 
       </div>
