@@ -1,38 +1,31 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Integração de varejo
 
-## Getting Started
+A demonstração recebe um produto na URL e usa um único modelo de oferta. A rota `/test` monta o exemplo dentro de um iframe. Instale o Node.js 22 e execute `npm ci`, `npm run dev` e abra [a página de teste](http://localhost:3000/test).
 
-First, run the development server:
+## Dados de entrada
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
+Passe `encodeURIComponent(JSON.stringify(produto))` no parâmetro `data` de `/`. Use dados públicos, pois a URL fica no histórico do navegador. A imagem deve usar HTTPS. O preço aceita vírgula ou ponto decimal, sem separador de milhar.
+
+```js
+const produto = {
+  name: 'Café especial',
+  price: '125,50',
+  description: 'Caixa com 10 unidades',
+  image: 'https://imagens.example/cafe.png',
+}
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Configuração
 
-You can start editing the page by modifying `pages/index.js`. The page auto-updates as you edit the file.
+Sem chave, o site exibe o resumo do produto, mantém os endereços de acompanhamento e indica quando é possível tentar de novo. Nesse modo, o servidor não consulta os serviços de vídeo. O exemplo de imagem é ilustrativo.
 
-[API routes](https://nextjs.org/docs/api-routes/introduction) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/hello.js`.
+Antes de ativar a geração, confirme que a API, o player e as imagens pertencem ao operador atual e funcionam. Revogue a chave antiga, use uma conta dedicada à demonstração e limite suas permissões e cota. Configure apenas no servidor de produção ou em `.env.local` no desenvolvimento.
 
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/api-routes/introduction) instead of React pages.
+- `VIDEOMATIK_SERVER_API_KEY` recebe uma chave nova e exclusiva. A variável antiga do navegador não ativa o serviço.
+- `DEMO_IMAGE_HOSTS` aceita nomes de hosts HTTPS adicionais aprovados, separados por vírgula, sem esquema, caminho ou curingas. A origem padrão do modelo é `storage.videomatik.com.br`. Para testar o exemplo, substitua o domínio ilustrativo e autorize a origem real.
 
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
+Se só a prévia falhar, o botão de geração continua disponível. Links existentes usam `/render/<id>`. A página mantém a assinatura do arquivo e oferece nova tentativa em caso de indisponibilidade.
 
-## Learn More
+## Verificação
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+Execute `npm run lint:fix`, `npm test` e `npm run build`. Teste sem credencial e com serviço simulado. Evite pedidos reais e valores de produção em testes. A instalação da Vercel usa `npm ci` com o lockfile do projeto.

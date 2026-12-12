@@ -9,7 +9,7 @@ import createEmotionCache from '../createEmotionCache'
 export default class MyDocument extends Document {
   render() {
     return (
-      <Html lang="en">
+      <Html lang="pt-BR">
         <Head>
           <link
             rel="icon"
